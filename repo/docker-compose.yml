@@ -1,0 +1,104 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: viewer
+      POSTGRES_USER: viewer
+      POSTGRES_PASSWORD: viewer
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U viewer -d viewer"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/viewer
+      DB_USER: viewer
+      DB_PASSWORD: viewer
+      FILE_STORAGE_ROOT: /var/viewer/files
+      BACKUP_DIR: /var/viewer/backups
+      # Container must accept connections from the host; opt into wide bind.
+      VIEWER_BIND_ADDRESS: 0.0.0.0
+      # Dev/CI convenience: allow the seeded admin/admin bootstrap so
+      # `docker compose up` works without additional setup. Production
+      # operators must unset this and supply ADMIN_PASSWORD explicitly.
+      VIEWER_ALLOW_DEFAULT_ADMIN: "true"
+    ports:
+      - "8080:8080"
+    volumes:
+      - file-storage:/var/viewer/files
+      - backup-storage:/var/viewer/backups
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8080/actuator/health | grep -q UP || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  backend-tests:
+    image: maven:3.9-eclipse-temurin-17
+    working_dir: /workspace
+    volumes:
+      - ./backend:/workspace
+      - maven-cache:/root/.m2
+      # Testcontainers spawns sibling Postgres containers on the host daemon.
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      TESTCONTAINERS_RYUK_DISABLED: "true"
+    command: mvn -B -U test
+
+  frontend-tests:
+    build:
+      context: ./frontend
+    working_dir: /workspace
+    volumes:
+      - ./frontend:/workspace
+      - frontend-node-modules:/workspace/node_modules
+    environment:
+      CHROME_BIN: /usr/bin/chromium
+    command: sh -c "npm install --no-audit --no-fund && npm test"
+
+  api-tests:
+    image: maven:3.9-eclipse-temurin-17
+    working_dir: /workspace
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./API_tests:/workspace
+      - maven-cache:/root/.m2
+    environment:
+      API_BASE_URL: http://api:8080
+    command: mvn -B -U test
+
+  # Real browser-driven E2E via Playwright. The official Playwright image
+  # ships with Node + a Chromium runtime + @playwright/test pre-installed,
+  # so no npm install is required. Tests live under frontend/e2e/ and drive
+  # the live SPA+API shipped by the `api` container.
+  e2e-tests:
+    image: mcr.microsoft.com/playwright:v1.44.1-jammy
+    working_dir: /workspace
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./frontend:/workspace
+    environment:
+      PLAYWRIGHT_BASE_URL: http://api:8080
+      CI: "true"
+    command: npx playwright test --reporter=list
+
+volumes:
+  db-data:
+  file-storage:
+  backup-storage:
+  maven-cache:
+  frontend-node-modules:

@@ -1,0 +1,63 @@
+spring:
+  application:
+    name: viewer
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://db:5432/viewer}
+    username: ${DB_USER:viewer}
+    password: ${DB_PASSWORD:viewer}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 50MB
+      max-request-size: 2GB
+      file-size-threshold: 2MB
+
+server:
+  port: 8080
+  # Default to localhost so an accidentally-unconfigured boot is not
+  # exposed on the host LAN. Docker-compose and production deployments
+  # override this via VIEWER_BIND_ADDRESS=0.0.0.0 when wider exposure
+  # is intended.
+  address: ${VIEWER_BIND_ADDRESS:127.0.0.1}
+
+viewer:
+  file-storage-root: ${FILE_STORAGE_ROOT:/var/viewer/files}
+  backup-dir: ${BACKUP_DIR:/var/viewer/backups}
+  session:
+    # Session tokens are opaque DB-backed random strings (see SessionService);
+    # no HMAC signing is performed. idle-timeout is the sliding window.
+    idle-timeout-minutes: 60
+  cookie:
+    secure: ${VIEWER_COOKIE_SECURE:false}
+  trust-forwarded-for: ${VIEWER_TRUST_FORWARDED_FOR:false}
+  lockout:
+    max-failed-attempts: 5
+    window-minutes: 30
+    duration-minutes: 30
+  rate-limit:
+    requests-per-minute: 120
+  retention:
+    default-days: 365
+  bcrypt:
+    strength: 12
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

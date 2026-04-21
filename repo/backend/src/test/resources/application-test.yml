@@ -1,0 +1,29 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:viewertest;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+  flyway:
+    enabled: false
+
+viewer:
+  file-storage-root: /tmp/viewer/files
+  backup-dir: /tmp/viewer/backups
+  session:
+    signing-key: test-signing-key
+    idle-timeout-minutes: 60
+  lockout:
+    max-failed-attempts: 5
+    window-minutes: 30
+    duration-minutes: 30
+  rate-limit:
+    requests-per-minute: 120
+  retention:
+    default-days: 365
+  bcrypt:
+    strength: 4
